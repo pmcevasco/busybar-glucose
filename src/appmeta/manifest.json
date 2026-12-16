@@ -1,0 +1,9 @@
+{
+  "format_version": 1,
+  "id": "app.glucose-bar.glucose",
+  "name": "Glucose",
+  "version": "1.0.0",
+  "api_version": "29.1.0",
+  "description": "FreeStyle Libre readings via LibreLinkUp (unofficial)",
+  "heap_size_kib": 512
+}
