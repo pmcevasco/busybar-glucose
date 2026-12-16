@@ -1,0 +1,27 @@
+{
+  "format_version": 1,
+  "version": 1,
+  "fields": {
+    "email": { "label": "LibreLinkUp email", "type": "string", "default": "", "max_length": 128 },
+    "password": {
+      "label": "LibreLinkUp password", "type": "string", "default": "", "max_length": 128, "sensitive": true,
+      "description": "Stored unencrypted on this BUSY Bar. Use a password you don't use anywhere else."
+    },
+    "person": {
+      "label": "Person to show", "type": "integer", "default": 1, "min": 1, "max": 10, "step": 1,
+      "description": "Only matters if your account follows several people: 1 is the first one."
+    },
+    "language": {
+      "label": "Language", "type": "enum", "default": "en",
+      "options": [ { "value": "en", "label": "English" }, { "value": "es", "label": "Espanol" } ]
+    },
+    "units": {
+      "label": "Units", "type": "enum", "default": "mgdl",
+      "options": [ { "value": "mgdl", "label": "mg/dL" }, { "value": "mmol", "label": "mmol/L" } ]
+    },
+    "low": { "label": "Low limit (mg/dL)", "type": "integer", "default": 70, "min": 54, "max": 100, "step": 1 },
+    "high": { "label": "High limit (mg/dL)", "type": "integer", "default": 180, "min": 120, "max": 300, "step": 5 },
+    "refresh_minutes": { "label": "Refresh every (min)", "type": "integer", "default": 2, "min": 1, "max": 15, "step": 1 },
+    "demo": { "label": "Demo mode (fake data)", "type": "boolean", "default": false }
+  }
+}
