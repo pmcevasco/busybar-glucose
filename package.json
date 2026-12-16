@@ -1,0 +1,18 @@
+{
+  "name": "busybar-glucose",
+  "private": true,
+  "version": "1.0.0",
+  "description": "FreeStyle Libre readings on BUSY Bar via LibreLinkUp (unofficial)",
+  "type": "module",
+  "scripts": {
+    "build": "busy-cli build",
+    "test": "node --test test/app.test.mjs",
+    "app:install": "busy-cli app install",
+    "app:run": "busy-cli app run"
+  },
+  "engines": { "node": ">=22.12 <26" },
+  "devDependencies": {
+    "@busy-app/cli": "^0.6.0",
+    "vite": "8.1.4"
+  }
+}
