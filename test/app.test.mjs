@@ -17,7 +17,8 @@ const stamp = (t) => {
 };
 const reading = (minAgo, v, TrendArrow) => ({ FactoryTimestamp: stamp(Date.now() - minAgo * 60000), ValueInMgPerDl: v, TrendArrow });
 
-async function run({ values = {}, llu = {}, store = {}, minAgo = 1, v = 123, trend = 4 } = {}) {
+const DAY = 86400000;
+async function run({ values = {}, llu = {}, store = {}, minAgo = 1, v = 123, trend = 4, activated = 3.5 * DAY } = {}) {
   const calls = [], frames = [], timers = new Set();
   let handler, unbound = false;
   const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers });
@@ -28,6 +29,7 @@ async function run({ values = {}, llu = {}, store = {}, minAgo = 1, v = 123, tre
       const b = JSON.parse(o.body);
       for (const e of b.elements) {
         if (e.type === "text") assert.match(e.text, /^[\x20-\x7E]+$/);
+        else if (e.type === "rectangle") assert.ok(e.width > 0 && e.height > 0 && e.x + e.width <= 148);
         else {
           const [w, h, n] = e.data.split("\n")[1].split(" ").map(Number), rows = e.data.split("\n").slice(2 + n);
           assert.equal(rows.length, h);
@@ -45,7 +47,8 @@ async function run({ values = {}, llu = {}, store = {}, minAgo = 1, v = 123, tre
         ? json({ status: 0, data: { redirect: true, region: "la" } })
         : json({ status: 0, data: { user: { id: USER }, authTicket: { token: "TOK", expires: Date.now() / 1000 + 9999 } } });
     if (u.pathname === "/llu/connections") return json({ status: 0, data: [{ patientId: "p1", firstName: "José" }] });
-    return json({ status: 0, data: { connection: { glucoseMeasurement: reading(minAgo, v, trend) }, graphData: Array.from({ length: 48 }, (_, i) => reading(minAgo + 15 * (i + 1), 110)) } });
+    const sensor = { sn: "X", a: Math.floor((Date.now() - activated) / 1000), w: 60, pt: 3 };
+    return json({ status: 0, data: { connection: { glucoseMeasurement: reading(minAgo, v, trend), sensor }, activeSensors: [{ sensor }], graphData: Array.from({ length: 48 }, (_, i) => reading(minAgo + 15 * (i + 1), 110)) } });
   };
   const ctx = {
     fetch, AbortController, console: { log() {}, error() {} },
@@ -160,4 +163,33 @@ test("every error has a text in both languages", () => {
   const keys = [...new Set([...src.matchAll(/fail\("(\w+)"/g)].map((m) => m[1]))].concat("internal", "connecting");
   assert.ok(keys.length >= 12);
   for (const k of keys) assert.equal(src.match(new RegExp(`\\b${k}: "`, "g"))?.length, 2, k);
+});
+test("range pill, range labels and sensor days", async () => {
+  const ok = (await run()).last();
+  assert.equal(ok.b_level.text, "OK");
+  assert.equal(ok.b_pill.fill, "none");
+  assert.equal(ok.level.text, "OK");
+  assert.equal(ok.b_high.text, "180");
+  assert.equal(ok.b_low.text, "70");
+  assert.ok(ok.b_high.y < ok.b_low.y);
+  assert.equal(ok.b_days.text, "10 days");
+  assert.equal(ok.sensor.text, "10d");
+  const high = (await run({ v: 250, values: { language: "es", sensor_days: 15 } })).last();
+  assert.equal(high.b_level.text, "ALTO");
+  assert.equal(high.level.text, "ALTO");
+  assert.equal(high.b_pill.fill, "solid");
+  assert.equal(high.b_days.text, "11 dias");
+  assert.equal((await run({ v: 55 })).last().b_level.text, "LOW");
+  assert.equal((await run({ activated: 12.95 * DAY })).last().b_days.text, "25 h");
+  assert.equal((await run({ activated: 15 * DAY })).last().b_days.text, "Expired");
+  const warming = (await run({ activated: 20 * 60000 })).last();
+  assert.equal(warming.b_days.text, "40 min");
+  assert.equal(warming.sensor.text, "40m");
+});
+test("no sensor data: nothing about the sensor", async () => {
+  const graph = (u, c, json) => json({ status: 0, data: { connection: { glucoseMeasurement: reading(1, 120, 3) } } });
+  const a = (await run({ llu: { "/llu/connections/p1/graph": graph } })).last();
+  assert.equal(a.b_days.text, " ");
+  assert.equal(a.sensor.text, " ");
+  assert.equal(a.b_level.text, "OK");
 });
