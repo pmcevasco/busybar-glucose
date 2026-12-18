@@ -14,7 +14,8 @@ Shows your FreeStyle Libre glucose on a BUSY Bar, using LibreLinkUp. Runs on the
 ## Features
 
 - Current value, trend arrow and graph of the last 1, 3, 6 or 12 hours
-- Green in range, red low, amber high
+- Green in range, red low, amber high, plus an OK / LOW / HIGH label
+- Your limits marked on the graph, and the days left on your sensor
 - Old readings never look current: grey after 7 minutes, `---` after 15
 - mg/dL or mmol/L, English or Spanish
 
@@ -36,6 +37,7 @@ Wheel: graph hours. OK: refresh now. Back: quit.
 ## Settings
 
 - **Person to show:** if your account follows several people, 1 is the first. Check the name on the back screen.
+- **Sensor length:** 14 days for Libre 2 and 3, 15 for the Plus sensors. Libre doesn't say which one you have.
 - **Language, units, low and high limits, refresh interval**
 - **Demo mode:** fake data, marked DEMO on both screens
 

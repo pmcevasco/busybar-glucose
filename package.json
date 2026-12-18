@@ -1,7 +1,7 @@
 {
   "name": "busybar-glucose",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "FreeStyle Libre readings on BUSY Bar via LibreLinkUp (unofficial)",
   "type": "module",
   "scripts": {
