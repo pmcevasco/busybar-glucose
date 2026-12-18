@@ -22,6 +22,10 @@
     "low": { "label": "Low limit (mg/dL)", "type": "integer", "default": 70, "min": 54, "max": 100, "step": 1 },
     "high": { "label": "High limit (mg/dL)", "type": "integer", "default": 180, "min": 120, "max": 300, "step": 5 },
     "refresh_minutes": { "label": "Refresh every (min)", "type": "integer", "default": 2, "min": 1, "max": 15, "step": 1 },
+    "sensor_days": {
+      "label": "Sensor length (days)", "type": "integer", "default": 14, "min": 10, "max": 15, "step": 1,
+      "description": "14 for Libre 2 and 3, 15 for the Plus sensors. Used to show the days left."
+    },
     "demo": { "label": "Demo mode (fake data)", "type": "boolean", "default": false }
   }
 }
