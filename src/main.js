@@ -35,7 +35,8 @@ const TEXTS = {
     nobody: "Nobody shares data with this account", person: "Person not found, check settings",
     empty: "No sensor readings", internal: "Internal error",
     now: "now", minutes: (n) => n + " min ago", hours: (n) => n + " h ago", in15: " in 15m",
-    range: "range", title: "Glucose", demo: "DEMO - fake data",
+    title: "Glucose", demo: "DEMO - fake data",
+    levels: { L: "LOW", N: "OK", H: "HIGH" }, days: " days", ended: "Expired",
   },
   es: {
     trends: ["", "Bajando rapido", "Bajando", "Estable", "Subiendo", "Subiendo rapido"],
@@ -46,7 +47,8 @@ const TEXTS = {
     nobody: "Nadie comparte datos con esta cuenta", person: "Persona no encontrada, ver ajustes",
     empty: "Sensor sin lecturas", internal: "Error interno",
     now: "ahora", minutes: (n) => "hace " + n + " min", hours: (n) => "hace " + n + " h", in15: " en 15m",
-    range: "rango", title: "Glucosa", demo: "DEMO - datos falsos",
+    title: "Glucosa", demo: "DEMO - datos falsos",
+    levels: { L: "BAJO", N: "OK", H: "ALTO" }, days: " dias", ended: "Vencido",
   },
 };
 
@@ -58,13 +60,18 @@ const ARROWS = {
   5: ["...#...", "..###..", ".#.#.#.", "#..#..#", "...#...", "...#...", "...#...", "...#..."],
 };
 
-const DEFAULTS = { email: "", password: "", units: "mgdl", low: 70, high: 180, refresh_minutes: 2, person: 1, language: "en", demo: false };
+// The sensor seen from the front: a disc with the filament in the middle.
+const SENSOR_ICON = ["..#####..", ".#.....#.", "#.......#", "#..###..#", "#..###..#", "#..###..#", "#.......#", ".#.....#.", "..#####.."];
+
+const DEFAULTS = { email: "", password: "", units: "mgdl", low: 70, high: 180, refresh_minutes: 2, sensor_days: 14, person: 1, language: "en", demo: false };
+const DAY = 24 * 60 * MIN;
 
 let settings = DEFAULTS;
 let texts = TEXTS.en;
 let session = null; // { email, person, region, token, accountId, expires, patientId, name }
 let current = null; // { t, v, trend }
 let history = []; // [{ t, v }] sorted by time
+let sensor = null; // { start, warmup } in ms
 let problem = "connecting"; // key in TEXTS, "" when all is well
 let detail = "";
 let hoursIndex = 1;
@@ -218,6 +225,11 @@ async function readGlucose() {
   }
   const data = (await llu(session.region, "/llu/connections/" + encodeURIComponent(session.patientId) + "/graph")).data || {};
   const connection = data.connection || {};
+  // a: activation (seconds), w: warm-up minutes.
+  const found = [connection.sensor].concat((data.activeSensors || []).map((x) => x && x.sensor))
+    .filter((x) => x && Number(x.a) > 0)
+    .sort((x, y) => y.a - x.a)[0];
+  sensor = found ? { start: Number(found.a) * 1000, warmup: (Number(found.w) || 0) * MIN } : null;
   const latest = [connection.glucoseMeasurement, connection.glucoseItem]
     .map(parseReading)
     .filter(Boolean)
@@ -237,6 +249,7 @@ function readDemo() {
     const x = t / (60 * MIN);
     history.push({ t, v: Math.round(135 + 62 * Math.sin(x * 1.7) + 24 * Math.sin(x * 4.1)) });
   }
+  sensor = { start: now - 4.3 * DAY, warmup: 60 * MIN };
   const slope = history[history.length - 1].v - history[history.length - 4].v;
   const trend = slope > 30 ? 5 : slope > 12 ? 4 : slope < -30 ? 1 : slope < -12 ? 2 : 3;
   current = Object.assign({ trend }, history[history.length - 1]);
@@ -344,7 +357,18 @@ function graph(w, h, now) {
     if (from > to) from--;
     for (let row = Math.min(from, to); row <= Math.max(from, to); row++) grid[row][x] = colorKey(v);
   });
-  return grid.map((row) => row.join(""));
+  return { rows: grid.map((row) => row.join("")), y };
+}
+
+// short: 3 letters for the front display.
+function sensorText(now, short) {
+  if (!sensor) return " ";
+  const end = sensor.start + (Number(settings.sensor_days) || 14) * DAY;
+  if (now < sensor.start + sensor.warmup) return Math.ceil((sensor.start + sensor.warmup - now) / MIN) + (short ? "m" : " min");
+  const left = end - now;
+  if (left <= 0) return short ? "0d" : texts.ended;
+  if (left < 2 * DAY) return Math.floor(left / (60 * MIN)) + (short ? "h" : " h");
+  return Math.floor(left / DAY) + (short ? "d" : texts.days);
 }
 
 function delta() {
@@ -376,21 +400,38 @@ function frame(now) {
   const status = problem ? texts[problem] + detail : "";
   const message = current ? " " : status || " ";
   const ageText = minutes < 1 ? texts.now : minutes < 120 ? texts.minutes(minutes) : texts.hours(Math.round(minutes / 60));
+  // Back: graph on the left; on the right, the range pill and the sensor.
+  const G = { x: 0, y: 35, w: 94, h: 34 };
+  const back = current ? graph(G.w, G.h, now) : null;
+  const level = texts.levels[key];
+  const alarm = key === "L" || key === "H";
+  const label = (id, v) => text(id, "back", back ? format(v) : " ", "tiny", G.x + G.w + 2, back ? G.y + back.y(v) : 0, WHITE, { align: "mid_left" });
+  const pill = { x: 113, y: 36, w: 34, h: 13 };
   const name = settings.demo ? texts.demo : session && session.name ? session.name : texts.title;
   return [
     text("value", "front", current ? value : " ", "extra_large", 27, 1, color, { align: "top_right" }),
     bitmap("arrow", "front", arrow, { ".": "none", "#": color.slice(0, 7) }, 29, 4),
-    bitmap("graph", "front", current ? graph(34, 16, now) : blank(34, 16), frontColors, 38, 0),
+    bitmap("graph", "front", current ? graph(15, 16, now).rows : blank(15, 16), frontColors, 38, 0),
+    text("level", "front", level || " ", "tiny", 63, 1, color, { align: "top_mid" }),
+    text("sensor", "front", current ? sensorText(now, true) : " ", "tiny", 63, 9, WHITE, { align: "top_mid" }),
     text("message", "front", message, "normal", 1, 4, WHITE, { width: 70, scroll_rate: 1500, scroll_start_delay: 1500, scroll_repeat_delay: 1500 }),
 
-    text("demo", "front", settings.demo ? "DEMO" : " ", "tiny", 55, 5, WHITE, { align: "top_mid", z_index: 10 }),
+    text("demo", "front", settings.demo ? "DEMO" : " ", "tiny", 45, 5, WHITE, { align: "top_mid", z_index: 10 }),
     text("b_name", "back", name.slice(0, 24), "small", 0, 0),
     text("b_value", "back", current ? value : " ", "extra_large", 0, 10),
     text("b_units", "back", current ? (settings.units === "mmol" ? "mmol/L" : "mg/dL") : " ", "small", 34, 14),
     text("b_trend", "back", fresh ? texts.trends[current.trend] || " " : " ", "small", 66, 14),
     text("b_age", "back", current ? ageText + (fresh ? "   " + delta() : "") : " ", "small", 0, 25),
-    bitmap("b_graph", "back", current ? graph(146, 34, now) : blank(146, 34), backColors, 0, 35),
-    text("b_status", "back", status || HOURS[hoursIndex] + " h   " + texts.range + " " + format(settings.low) + "-" + format(settings.high), "small", 0, 72),
+    bitmap("b_graph", "back", back ? back.rows : blank(G.w, G.h), backColors, G.x, G.y),
+    label("b_high", settings.high),
+    label("b_low", settings.low),
+    { id: "b_pill", type: "rectangle", display: "back", x: pill.x, y: pill.y, width: pill.w, height: pill.h, radius: 4,
+      fill: level && alarm ? "solid" : "none", fill_colors: [WHITE], border_width: level ? 1 : 0, border_color: WHITE,
+      align: "top_left", z_index: 1, timeout: ELEMENT_TIMEOUT_S },
+    text("b_level", "back", level || " ", "small", pill.x + pill.w / 2, pill.y + 3, alarm ? "#000000FF" : WHITE, { align: "top_mid", z_index: 20 }),
+    bitmap("b_sensor", "back", sensor ? SENSOR_ICON : blank(9, 9), { ".": "none", "#": "#FFFFFF" }, pill.x, 57),
+    text("b_days", "back", sensorText(now), "small", pill.x + 11, 58),
+    text("b_status", "back", status || HOURS[hoursIndex] + " h", "small", 0, 72),
   ];
 }
 
